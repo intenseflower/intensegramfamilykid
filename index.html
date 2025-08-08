@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Intense Gram Partagé</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; padding: 10px; background: #fafafa; }
+    input, button, textarea { width: 100%; padding: 10px; margin: 5px 0; box-sizing: border-box; }
+    button { background: #3897f0; color: white; border: none; border-radius: 5px; font-size: 1rem; cursor: pointer; }
+    .hidden { display: none; }
+    .post, .message, .comment, .friend-request, .friend-item, .private-message { background: white; padding: 10px; margin: 10px 0; border: 1px solid #ccc; border-radius: 5px; }
+    img { max-width: 100%; border-radius: 5px; }
+    .nav { display: flex; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+    .like-btn { background: #e1306c; margin-top: 5px; }
+    #privateChatMessages { height: 200px; overflow-y: auto; border: 1px solid #ccc; margin-bottom: 10px; padding: 5px; background: #fff; border-radius: 5px; }
+  </style>
+</head>
+<body>
+  <div id="loginDiv">
+    <h2>Connexion / Inscription</h2>
+    <input id="emailInput" type="email" placeholder="Email" />
+    <input id="passwordInput" type="password" placeholder="Mot de passe" />
+    <button onclick="login()">OK</button>
+  </div>
+
+  <div id="appDiv" class="hidden">
+    <div class="nav">
+      <button onclick="logout()">Déconnexion</button>
+      <button onclick="showProfile()">Votre compte</button>
+      <button onclick="showSearch()">Rechercher une chaîne</button>
+      <button onclick="showMessages()">Messages</button>
+      <button onclick="showPrivateMessages()">Messages privés</button>
+    </div>
+
+    <div>Bienvenue, <span id="userEmail"></span></div>
+
+    <!-- Section Post -->
+    <div id="postSection">
+      <h3>Poster</h3>
+      <input type="text" id="postTitle" placeholder="Titre" />
+      <input type="file" id="postImage" accept="image/*" />
+      <button onclick="createPost()">Poster</button>
+      <div id="postsContainer"></div>
+    </div>
+
+    <!-- Section Messages globaux -->
+    <div id="messagesSection" class="hidden">
+      <h3>Messages</h3>
+      <input id="chatInput" placeholder="Message" />
+      <button onclick="sendMessage()">Envoyer</button>
+      <div id="messagesContainer"></div>
+    </div>
+
+    <!-- Section Profil -->
+    <div id="profileSection" class="hidden">
+      <h3>Votre profil</h3>
+      <p>Email : <span id="profileEmail"></span></p>
+      <p>Followers : <span id="followersCount">0</span></p>
+      <button onclick="followUser()">S'abonner</button>
+      <button onclick="showPostSection()">Créer un post</button>
+      <button onclick="changePseudo()">Changer votre pseudo</button>
+    </div>
+
+    <!-- Section Recherche -->
+    <div id="searchSection" class="hidden">
+      <h3>Rechercher une chaîne</h3>
+      <input id="searchInput" placeholder="Email utilisateur" />
+      <button onclick="searchUser()">Rechercher</button>
+      <div id="searchResults"></div>
+    </div>
+
+    <!-- Section Messages privés -->
+    <div id="privateMessagesSection" class="hidden">
+      <h3>Messages privés</h3>
+
+      <div>
+        <h4>Envoyer une demande d’ami</h4>
+        <input type="text" id="friendRequestInput" placeholder="Pseudo ou email" />
+        <button onclick="sendFriendRequest()">Envoyer la demande</button>
+        <div id="friendRequestStatus"></div>
+      </div>
+
+      <div>
+        <h4>Demandes reçues</h4>
+        <div id="receivedRequests"></div>
+      </div>
+
+      <div>
+        <h4>Liste d’amis</h4>
+        <div id="friendsList"></div>
+      </div>
+
+      <div id="chatPrivateSection" class="hidden">
+        <h4>Discussion avec <span id="chatFriendName"></span></h4>
+        <div id="privateChatMessages"></div>
+        <input type="text" id="privateChatInput" placeholder="Écris un message..." />
+        <button onclick="sendPrivateMessage()">Envoyer</button>
+        <button onclick="closePrivateChat()">Fermer la discussion</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Firebase -->
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-firestore.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-storage.js"></script>
+  <script>
+    // Config Firebase
+    const firebaseConfig = {
+      apiKey: "AIzaSyB2hCizO6LBzQLfrmfe83LD1U32k7gLRHI",
+      authDomain: "intensegramv4.firebaseapp.com",
+      projectId: "intensegramv4",
+      storageBucket: "intensegramv4.appspot.com",
+      messagingSenderId: "1014447108220",
+      appId: "1:1014447108220:web:6575d165dcb497249619f9",
+      measurementId: "G-XC5SQSH87Q"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.firestore();
+    const storage = firebase.storage();
+
+    // Elements HTML
+    const loginDiv = document.getElementById("loginDiv");
+    const appDiv = document.getElementById("appDiv");
+    const userEmail = document.getElementById("userEmail");
+    const postsContainer = document.getElementById("postsContainer");
+    const messagesContainer = document.getElementById("messagesContainer");
+    const profileEmail = document.getElementById("profileEmail");
+    const followersCount = document.getElementById("followersCount");
+    const friendRequestStatus = document.getElementById("friendRequestStatus");
+    const receivedRequests = document.getElementById("receivedRequests");
+    const friendsList = document.getElementById("friendsList");
+    const privateMessagesSection = document.getElementById("privateMessagesSection");
+    const chatPrivateSection = document.getElementById("chatPrivateSection");
+    const chatFriendName = document.getElementById("chatFriendName");
+    const privateChatMessages = document.getElementById("privateChatMessages");
+    const privateChatInput = document.getElementById("privateChatInput");
+
+    let currentUser = null;
+    let activeChatFriendEmail = null;
+
+    // Auth state
+    auth.onAuthStateChanged(async (user) => {
+      if (user) {
+        currentUser = user;
+        loginDiv.classList.add("hidden");
+        appDiv.classList.remove("hidden");
+        userEmail.textContent = user.email;
+        profileEmail.textContent = user.email;
+        showPostSection();
+        loadPosts();
+        loadMessages();
+        updateFollowers();
+        hideAllSections();
+        showPostSection();
+        listenFriendRequests();
+        listenFriendsList();
+      } else {
+        currentUser = null;
+        loginDiv.classList.remove("hidden");
+        appDiv.classList.add("hidden");
+      }
+    });
+
+    // Login / Inscription
+    function login() {
+      const email = document.getElementById("emailInput").value.trim();
+      const password = document.getElementById("passwordInput").value;
+      if (!email || !password) return alert("Remplis les champs");
+      auth
+        .signInWithEmailAndPassword(email, password)
+        .catch(() =>
+          auth
+            .createUserWithEmailAndPassword(email, password)
+            .catch((err) => alert(err.message))
+        );
+    }
+
+    // Logout
+    function logout() {
+      auth.signOut();
+      hideAllSections();
+    }
+
+    // Posts
+    async function createPost() {
+      const title = document.getElementById("postTitle").value.trim();
+      const file = document.getElementById("postImage").files[0];
+      if (!title || !file) return alert("Titre et image obligatoires");
+      const ref = storage.ref("posts/" + Date.now() + "_" + file.name);
+      await ref.put(file);
+      const url = await ref.getDownloadURL();
+      await db.collection("posts").add({
+        email: currentUser.email,
+        title,
+        imageUrl: url,
+        likes: 0,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+      });
+      document.getElementById("postTitle").value = "";
+      document.getElementById("postImage").value = "";
+    }
+
+    function loadPosts() {
+      db.collection("posts")
+        .orderBy("createdAt", "desc")
+        .onSnapshot((snapshot) => {
+          postsContainer.innerHTML = "";
+          snapshot.forEach((doc) => {
+            const { email, title, imageUrl, likes } = doc.data();
+            const div = document.createElement("div");
+            div.className = "post";
+            div.innerHTML = `
+              <p><strong>${email}</strong></p>
+              <p>${title}</p>
+              <img src="${imageUrl}" />
+              <button class="like-btn" onclick="likePost('${doc.id}')">Like (${likes || 0})</button>
+              <input id="comment-${doc.id}" placeholder="Ajouter un commentaire" />
+              <button onclick="addComment('${doc.id}')">Commenter</button>
+              <div id="comments-${doc.id}"></div>
+            `;
+            postsContainer.appendChild(div);
+            loadComments(doc.id);
+          });
+        });
+    }
+
+    function likePost(postId) {
+      const ref = db.collection("posts").doc(postId);
+      ref.update({ likes: firebase.firestore.FieldValue.increment(1) });
+    }
+
+    function addComment(postId) {
+      const text = document.getElementById(`comment-${postId}`).value.trim();
+      if (!text) return;
+      db.collection("posts")
+        .doc(postId)
+        .collection("comments")
+        .add({
+          email: currentUser.email,
+          text,
+          createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+        });
+      document.getElementById(`comment-${postId}`).value = "";
+    }
+
+    function loadComments(postId) {
+      const container = document.getElementById(`comments-${postId}`);
